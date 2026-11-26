@@ -8,6 +8,7 @@ export default function AdminLogin() {
   const [form, setForm] = useState({ username: "", password: "" });
   const [errors, setErrors] = useState({});
   const [loginError, setLoginError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   // Already logged in: skip the form.
   if (isAdmin) return <Navigate to="/admin/applications" replace />;
@@ -19,7 +20,7 @@ export default function AdminLogin() {
     setLoginError("");
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const errs = {};
     if (!form.username.trim()) errs.username = "Enter your username";
@@ -27,8 +28,13 @@ export default function AdminLogin() {
     setErrors(errs);
     if (Object.keys(errs).length) return;
 
-    // On success the context updates and the redirect above takes over.
-    if (!login(form.username, form.password)) setLoginError("Incorrect username or password");
+    setSubmitting(true);
+    try {
+      await login(form.username, form.password); // on success the redirect above takes over
+    } catch (err) {
+      setLoginError(err.status === 401 ? "Incorrect username or password" : err.message);
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -40,8 +46,8 @@ export default function AdminLogin() {
 
         {loginError && <p className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">{loginError}</p>}
 
-        <button type="submit" className="w-full rounded bg-brand py-2.5 font-medium text-white hover:bg-brand-dark">
-          Login
+        <button type="submit" disabled={submitting} className="w-full rounded bg-brand py-2.5 font-medium text-white hover:bg-brand-dark disabled:opacity-60">
+          {submitting ? "Logging in..." : "Login"}
         </button>
       </form>
     </section>

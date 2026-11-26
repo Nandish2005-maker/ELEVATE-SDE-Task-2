@@ -1,28 +1,39 @@
 import { useState } from "react";
 import FormInput from "../components/FormInput";
 import StatusBadge from "../components/StatusBadge";
-import { useData } from "../context/DataContext";
+import { api } from "../api/api";
 import { formatDate } from "../utils/formatDate";
 
 export default function Verify() {
-  const { findCertificate } = useData();
   const [id, setId] = useState("");
   const [inputError, setInputError] = useState("");
-  const [result, setResult] = useState(null); // null = nothing searched yet, "notfound" = no match
+  const [state, setState] = useState("idle"); // idle | loading | found | notfound | error
+  const [result, setResult] = useState(null);
+  const [errorText, setErrorText] = useState("");
 
   const handleChange = (e) => {
     setId(e.target.value);
     setInputError("");
-    setResult(null);
+    setState("idle");
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!id.trim()) {
       setInputError("Enter a Certificate ID");
       return;
     }
-    setResult(findCertificate(id) ?? "notfound");
+    setState("loading");
+    try {
+      setResult(await api.verifyCertificate(id));
+      setState("found");
+    } catch (err) {
+      if (err.status === 404) setState("notfound");
+      else {
+        setErrorText(err.message);
+        setState("error");
+      }
+    }
   };
 
   return (
@@ -30,29 +41,23 @@ export default function Verify() {
       <h1 className="mb-6 text-2xl font-semibold">Verify Certificate</h1>
 
       <form onSubmit={handleSubmit} noValidate className="space-y-4 rounded-lg border border-line bg-white p-6">
-        <FormInput
-          label="Certificate ID"
-          name="certificateId"
-          value={id}
-          onChange={handleChange}
-          error={inputError}
-          placeholder="e.g. CERT-0001"
-        />
-        <button type="submit" className="w-full rounded bg-brand py-2.5 font-medium text-white hover:bg-brand-dark">
-          Verify
+        <FormInput label="Certificate ID" name="certificateId" value={id} onChange={handleChange} error={inputError} placeholder="e.g. CERT-0001" />
+        <button type="submit" disabled={state === "loading"} className="w-full rounded bg-brand py-2.5 font-medium text-white hover:bg-brand-dark disabled:opacity-60">
+          {state === "loading" ? "Verifying..." : "Verify"}
         </button>
       </form>
 
-      {result === "notfound" && (
+      {state === "notfound" && (
         <div className="mt-6 flex items-center justify-between gap-4 rounded-lg border border-red-300 bg-red-50 p-4 text-red-800">
           <span>No certificate found with this ID. Check the ID and try again.</span>
           <StatusBadge status="Not Found" />
         </div>
       )}
+      {state === "error" && <div className="mt-6 rounded-lg border border-red-300 bg-red-50 p-4 text-red-800">{errorText}</div>}
 
-      {result && result !== "notfound" && (
+      {state === "found" && (
         <dl className="mt-6 space-y-3 rounded-lg border border-line bg-white p-6">
-          <Row label="Certificate ID" value={result.id} />
+          <Row label="Certificate ID" value={result.certificateId} />
           <Row label="Name" value={result.name} />
           <Row label="Phone" value={result.phone} />
           <Row label="Issued On" value={formatDate(result.issuedOn)} />

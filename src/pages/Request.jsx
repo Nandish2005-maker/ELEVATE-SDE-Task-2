@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import FormInput from "../components/FormInput";
-import { useData } from "../context/DataContext";
+import { api } from "../api/api";
 import { STATES } from "../data/states";
 
 const EMPTY = { name: "", phone: "", gender: "", city: "", state: "" };
@@ -18,10 +18,11 @@ function validate(f) {
 }
 
 export default function Request() {
-  const { addApplication } = useData();
   const navigate = useNavigate();
   const [form, setForm] = useState(EMPTY);
   const [errors, setErrors] = useState({});
+  const [serverError, setServerError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [submittedId, setSubmittedId] = useState(null);
 
   const handleChange = (e) => {
@@ -29,15 +30,26 @@ export default function Request() {
     if (name === "phone") value = value.replace(/\D/g, "").slice(0, 10); // digits only
     setForm((f) => ({ ...f, [name]: value }));
     setErrors((er) => ({ ...er, [name]: undefined })); // clear that field's error
+    setServerError("");
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const errs = validate(form);
     setErrors(errs);
     if (Object.keys(errs).length) return;
-    setSubmittedId(addApplication({ ...form, name: form.name.trim(), city: form.city.trim() }));
-    setForm(EMPTY);
+
+    setSubmitting(true);
+    try {
+      const data = await api.submitApplication({ ...form, name: form.name.trim(), city: form.city.trim() });
+      setSubmittedId(data.applicationId);
+      setForm(EMPTY);
+    } catch (err) {
+      if (err.errors) setErrors(err.errors); // the server's own field messages
+      else setServerError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (submittedId) {
@@ -46,7 +58,7 @@ export default function Request() {
         <h1 className="text-2xl font-semibold">Request Certificate</h1>
         <p className="mt-6 font-medium text-green-700">Application submitted successfully!</p>
         <p className="mt-2">
-          Application ID: <span className="font-bold">{submittedId}</span>
+          Application ID: <span className="font-bold">#{submittedId}</span>
         </p>
         <p className="mt-2 text-sm text-muted">Save this ID to track your application.</p>
         <div className="mt-6 flex justify-center gap-3">
@@ -99,8 +111,10 @@ export default function Request() {
           </select>
         </FormInput>
 
-        <button type="submit" className="w-full rounded bg-brand py-2.5 font-medium text-white hover:bg-brand-dark">
-          Submit
+        {serverError && <p className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">{serverError}</p>}
+
+        <button type="submit" disabled={submitting} className="w-full rounded bg-brand py-2.5 font-medium text-white hover:bg-brand-dark disabled:opacity-60">
+          {submitting ? "Submitting..." : "Submit"}
         </button>
       </form>
     </section>

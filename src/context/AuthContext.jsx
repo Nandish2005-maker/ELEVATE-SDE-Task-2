@@ -1,33 +1,33 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useState } from "react";
+import { api } from "../api/api";
 
 const AuthContext = createContext(null);
-const KEY = "cv_admin";
+const KEY = "cv_token";
 
-// Task 2 has no backend, so login is checked against fixed dummy credentials.
+// The backend checks the username and password and returns a token.
+// We keep that token and send it with every admin request.
 export function AuthProvider({ children }) {
-  const [isAdmin, setIsAdmin] = useState(() => {
+  const [token, setToken] = useState(() => {
     try {
-      return localStorage.getItem(KEY) === "true";
+      return localStorage.getItem(KEY);
     } catch {
-      return false;
+      return null;
     }
   });
 
-  const login = (username, password) => {
-    if (username.trim() === "admin" && password === "admin") {
-      localStorage.setItem(KEY, "true");
-      setIsAdmin(true);
-      return true;
-    }
-    return false;
+  // Throws an ApiError when the login fails (the login page shows the message)
+  const login = async (username, password) => {
+    const data = await api.login(username.trim(), password);
+    localStorage.setItem(KEY, data.token);
+    setToken(data.token);
   };
 
-  const logout = () => {
+  const logout = useCallback(() => {
     localStorage.removeItem(KEY);
-    setIsAdmin(false);
-  };
+    setToken(null);
+  }, []);
 
-  return <AuthContext.Provider value={{ isAdmin, login, logout }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ token, isAdmin: !!token, login, logout }}>{children}</AuthContext.Provider>;
 }
 
 export const useAuth = () => useContext(AuthContext);
